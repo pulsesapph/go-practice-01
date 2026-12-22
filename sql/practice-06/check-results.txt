@@ -1,0 +1,192 @@
+PostgreSQL 17.12. Схема 01_schema.sql создана в отдельной базе tasks_lab.
+=== 02_seed.sql ===
+BEGIN
+DO
+TRUNCATE TABLE
+INSERT 0 2
+INSERT 0 4
+COMMIT
+ projects_total | tasks_total
+----------------+-------------
+              2 |           4
+(1 row)
+
+
+=== 03_select.sql ===
+ id |       name       |          created_at
+----+------------------+------------------------------
+  1 | Учебный бэкенд   | 2026-12-22 14:54:34.13975+03
+  2 | Мобильный клиент | 2026-12-22 14:54:34.13975+03
+(2 rows)
+
+ id | project_id |       title       | status | priority
+----+------------+-------------------+--------+----------
+  1 |          1 | Изучить Go        | new    |        2
+  2 |          1 | Написать API      | new    |        3
+  3 |          1 | Временная задача  | new    |        1
+  4 |          2 | Настроить Flutter | done   |        2
+(4 rows)
+
+ id |    title     | priority
+----+--------------+----------
+  2 | Написать API |        3
+  1 | Изучить Go   |        2
+(2 rows)
+
+ id |       title       |   project_name   | status | priority
+----+-------------------+------------------+--------+----------
+  4 | Настроить Flutter | Мобильный клиент | done   |        2
+  1 | Изучить Go        | Учебный бэкенд   | new    |        2
+  2 | Написать API      | Учебный бэкенд   | new    |        3
+  3 | Временная задача  | Учебный бэкенд   | new    |        1
+(4 rows)
+
+       name       | tasks_total
+------------------+-------------
+ Мобильный клиент |           1
+ Учебный бэкенд   |           3
+(2 rows)
+
+
+=== 04_mutations.sql ===
+BEGIN
+ id | project_id |       title        | status | priority
+----+------------+--------------------+--------+----------
+  5 |          2 | Протестировать API | new    |        1
+(1 row)
+
+INSERT 0 1
+ id |   title    | status
+----+------------+--------
+  1 | Изучить Go | done
+(1 row)
+
+UPDATE 1
+ id |    title     | priority
+----+--------------+----------
+  2 | Написать API |        2
+(1 row)
+
+UPDATE 1
+ id |      title
+----+------------------
+  3 | Временная задача
+(1 row)
+
+DELETE 1
+COMMIT
+ id |       title        |   project_name   | status | priority
+----+--------------------+------------------+--------+----------
+  1 | Изучить Go         | Учебный бэкенд   | done   |        2
+  2 | Написать API       | Учебный бэкенд   | new    |        2
+  4 | Настроить Flutter  | Мобильный клиент | done   |        2
+  5 | Протестировать API | Мобильный клиент | new    |        1
+(4 rows)
+
+
+=== 05_verify.sql ===
+DO
+psql:sql/practice-06/05_verify.sql:22: NOTICE:  OK: 2 проекта, 4 задачи, JOIN, INSERT, UPDATE, DELETE
+
+=== 06_assert_constraints.sql ===
+psql:sql/practice-06/06_assert_constraints.sql:36: NOTICE:  PASS: foreign key
+psql:sql/practice-06/06_assert_constraints.sql:36: NOTICE:  PASS: priority check
+psql:sql/practice-06/06_assert_constraints.sql:36: NOTICE:  PASS: project name check
+psql:sql/practice-06/06_assert_constraints.sql:36: NOTICE:  PASS: ON DELETE RESTRICT
+psql:sql/practice-06/06_assert_constraints.sql:36: NOTICE:  PASS: unique project name
+psql:sql/practice-06/06_assert_constraints.sql:36: NOTICE:  OK: 5 ограничений действуют, данные остались неизменными
+DO
+
+=== negative/01_foreign_key.sql : ожидаемая SQLSTATE 23503 ===
+psql:sql/practice-06/negative/01_foreign_key.sql:1: ERROR:  23503: insert or update on table "tasks" violates foreign key constraint "tasks_project_id_fkey"
+DETAIL:  Key (project_id)=(999999) is not present in table "projects".
+SCHEMA NAME:  public
+TABLE NAME:  tasks
+CONSTRAINT NAME:  tasks_project_id_fkey
+LOCATION:  ri_ReportViolation, ri_triggers.c:2665
+
+=== negative/02_priority.sql : ожидаемая SQLSTATE 23514 ===
+psql:sql/practice-06/negative/02_priority.sql:2: ERROR:  23514: new row for relation "tasks" violates check constraint "tasks_priority_check"
+DETAIL:  Failing row contains (9, 1, Приоритет 9, new, 9, 2026-12-22 14:54:34.723374+03).
+SCHEMA NAME:  public
+TABLE NAME:  tasks
+CONSTRAINT NAME:  tasks_priority_check
+LOCATION:  ExecConstraints, execMain.c:2095
+
+=== negative/03_empty_name.sql : ожидаемая SQLSTATE 23514 ===
+psql:sql/practice-06/negative/03_empty_name.sql:1: ERROR:  23514: new row for relation "projects" violates check constraint "projects_name_check"
+DETAIL:  Failing row contains (5,    , 2026-12-22 14:54:34.799742+03).
+SCHEMA NAME:  public
+TABLE NAME:  projects
+CONSTRAINT NAME:  projects_name_check
+LOCATION:  ExecConstraints, execMain.c:2095
+
+=== negative/04_restrict.sql : ожидаемая SQLSTATE 23503 ===
+psql:sql/practice-06/negative/04_restrict.sql:1: ERROR:  23503: update or delete on table "projects" violates foreign key constraint "tasks_project_id_fkey" on table "tasks"
+DETAIL:  Key (id)=(1) is still referenced from table "tasks".
+SCHEMA NAME:  public
+TABLE NAME:  tasks
+CONSTRAINT NAME:  tasks_project_id_fkey
+LOCATION:  ri_ReportViolation, ri_triggers.c:2679
+
+=== negative/05_unique.sql : ожидаемая SQLSTATE 23505 ===
+psql:sql/practice-06/negative/05_unique.sql:1: ERROR:  23505: duplicate key value violates unique constraint "projects_name_key"
+DETAIL:  Key (name)=(Учебный бэкенд) already exists.
+SCHEMA NAME:  public
+TABLE NAME:  projects
+CONSTRAINT NAME:  projects_name_key
+LOCATION:  _bt_check_unique, nbtinsert.c:673
+
+Пять негативных запросов не изменили содержимое строк projects и tasks.
+=== 07_independent.sql ===
+ id |    title     | status | priority
+----+--------------+--------+----------
+  2 | Написать API | new    |        2
+(1 row)
+
+INSERT 0 1
+ id |       name       | tasks_total
+----+------------------+-------------
+  1 | Учебный бэкенд   |           2
+  2 | Мобильный клиент |           2
+  7 | Аналитика        |           0
+(3 rows)
+
+psql:sql/practice-06/07_independent.sql:18: NOTICE:  OK: Аналитика, задач 0
+DO
+
+=== 08_update_by_id.sql ===
+BEGIN
+ id |    title     | priority
+----+--------------+----------
+  2 | Написать API |        1
+(1 row)
+
+UPDATE 1
+ROLLBACK
+ id |    title     | priority
+----+--------------+----------
+  2 | Написать API |        2
+(1 row)
+
+
+=== 09_rollback.sql ===
+SELECT 1
+BEGIN
+ id |      title
+----+-----------------
+ 10 | Проверка отката
+(1 row)
+
+INSERT 0 1
+ during_transaction
+--------------------
+                  5
+(1 row)
+
+ROLLBACK
+DO
+psql:sql/practice-06/09_rollback.sql:13: NOTICE:  OK: ROLLBACK сохранил количество задач
+DROP TABLE
+
+Повторный seed и mutations: базовое состояние восстановлено; verify и constraints повторно пройдены.
